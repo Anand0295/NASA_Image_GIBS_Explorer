@@ -10,7 +10,7 @@ import requests
 import sklearn
 import streamlit as st
 import streamlit.components.v1 as components
-from sklearn.cluster import KMeans
+from sklearn.cluster import DBSCAN
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import silhouette_score
@@ -98,7 +98,7 @@ def clean_title(text: str) -> str:
     return cleaned if len(cleaned) <= 72 else cleaned[:69] + "..."
 
 
-def build_fallback_clusterer(df: pd.DataFrame) -> dict:
+def build_fallback_clusterer(df: pd.DataFrame, prev_bundle: dict | None = None) -> dict:
     num_cols = ["year", "keyword_count", "title_length", "description_length"]
     cat_cols = ["center", "query_topic"]
     X = df[num_cols + cat_cols].copy()
@@ -117,15 +117,18 @@ def build_fallback_clusterer(df: pd.DataFrame) -> dict:
             ),
         ]
     )
-    pipeline = Pipeline([("preprocessor", preprocessor), ("clusterer", KMeans(n_clusters=5, random_state=42, n_init=10))])
+    pipeline = Pipeline([("preprocessor", preprocessor), ("clusterer", DBSCAN(eps=1.2, min_samples=8))])
     labels = pipeline.fit_predict(X)
     X_proc = pipeline.named_steps["preprocessor"].transform(X)
+    mask = labels != -1
+    sil = float(silhouette_score(X_proc[mask], labels[mask])) if len(set(labels[mask])) > 1 else -1.0
     return {
         "pipeline": pipeline,
-        "model_name": "KMeans (k=5)",
+        "model_name": "DBSCAN (eps=1.2)",
         "num_cols": num_cols,
         "cat_cols": cat_cols,
-        "metrics": {"silhouette_score": float(silhouette_score(X_proc, labels))},
+        "metrics": {"silhouette_score": sil},
+        "comparison_table": (prev_bundle or {}).get("comparison_table", []),
         "sklearn_version": sklearn.__version__,
     }
 
@@ -137,14 +140,15 @@ def load_data() -> pd.DataFrame:
 
 @st.cache_resource
 def load_bundle(df: pd.DataFrame) -> dict:
+    prev_bundle = None
     try:
         with open(MODEL_PATH, "rb") as f:
-            bundle = pickle.load(f)
-        if bundle.get("sklearn_version") == sklearn.__version__:
-            return bundle
+            prev_bundle = pickle.load(f)
+        if prev_bundle.get("sklearn_version") == sklearn.__version__:
+            return prev_bundle
     except Exception:
         pass
-    return build_fallback_clusterer(df)
+    return build_fallback_clusterer(df, prev_bundle=prev_bundle)
 
 
 def parse_nasa_items(collection: dict) -> tuple[list[dict], str | None, int]:
