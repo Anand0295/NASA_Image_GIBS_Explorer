@@ -39,3 +39,7 @@ In `app.py`, users can search NASA's live image archive with year-range and NASA
 - **Domain:** Aerospace media archives and Earth observation telemetry.
 
 This project pairs reproducible unsupervised clustering in `EDA.ipynb` with a live multi-tab explorer in `app.py`.
+
+## Live App
+
+Explore the deployed interactive dashboard on Streamlit Community Cloud: https://ngfwwdbgranks7pjdsf2q2.streamlit.app/
